@@ -226,6 +226,15 @@ pub struct TreeNodeAttrs {
   pub other: serde_json::Value,
 }
 
+impl TreeNodeAttrs {
+  /// Return the `value` of the attribute `key`, for the typed attributes (such as `country` or `Node type`) and the
+  /// other attributes alike
+  pub fn attr_value(&self, key: &str) -> Result<Option<serde_json::Value>, Report> {
+    let attrs = serde_json::to_value(self).wrap_err("When serializing node attributes")?;
+    Ok(attrs.get(key).and_then(|attr| attr.get("value")).cloned())
+  }
+}
+
 /// Temporary data internal to Nextclade.
 /// It is not serialized or deserialized, but is added during preprocessing step and then used for internal calculations
 #[derive(Clone, Debug, Default)]
@@ -766,6 +775,10 @@ pub struct AuspiceDisplayDefaults {
 
   #[serde(skip_serializing_if = "Option::is_none")]
   pub distance_measure: Option<String>,
+
+  /// Node attribute that Auspice shows as the label of each tip
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub tip_label: Option<String>,
 
   #[serde(flatten)]
   pub other: serde_json::Value,
