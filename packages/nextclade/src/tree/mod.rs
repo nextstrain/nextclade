@@ -8,3 +8,4 @@ pub mod tree_find_ancestors_of_interest;
 pub mod tree_find_clade_founder;
 pub mod tree_find_nearest_node;
 pub mod tree_preprocess;
+pub mod tree_tip_label;

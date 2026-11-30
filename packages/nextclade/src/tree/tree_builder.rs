@@ -13,11 +13,13 @@ use crate::tree::tree::{
 };
 use crate::tree::tree_attach_new_nodes::create_new_auspice_node;
 use crate::tree::tree_preprocess::add_auspice_metadata_in_place;
+use crate::tree::tree_tip_label::{TipLabelAction, query_node_fill_tip_label, tip_label_action};
 use crate::types::outputs::NextcladeOutputs;
 use crate::utils::collections::concat_to_vec;
 use crate::utils::stats::mode;
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, chain};
+use log::warn;
 use std::collections::BTreeMap;
 
 pub fn graph_attach_new_nodes_in_place(
@@ -31,9 +33,20 @@ pub fn graph_attach_new_nodes_in_place(
   // in thread scheduling.
   results.sort_by_key(|result| (result.private_nuc_mutations.total_private_substitutions, result.index));
 
+  // Decide on the reference nodes only, because the attached query nodes carry the tip label attribute
+  let tip_label = tip_label_action(graph)?;
+  if let TipLabelAction::Drop { key } = &tip_label {
+    warn!(
+      "The reference tree sets `meta.display_defaults.tip_label` to '{key}', \
+       but no node of the tree has this attribute. \
+       Nextclade removes this default, so the tree shows the node names as tip labels."
+    );
+    graph.data.meta.display_defaults.tip_label = None;
+  }
+
   // Look for a query sample result for which this node was decided to be nearest
   for result in &results {
-    graph_attach_new_node_in_place(graph, result, ref_seq_len, params).wrap_err_with(|| {
+    graph_attach_new_node_in_place(graph, result, ref_seq_len, params, tip_label.fill_key()).wrap_err_with(|| {
       format!(
         "When attaching the new node for query sequence '{}' to the tree",
         result.seq_name
@@ -54,6 +67,7 @@ pub fn graph_attach_new_node_in_place(
   result: &NextcladeOutputs,
   ref_seq_len: usize,
   params: &TreeBuilderParams,
+  tip_label_key: Option<&str>,
 ) -> Result<(), Report> {
   let mut private_aa_mutations = BTreeMap::<String, Vec<AaSub>>::new();
   for key in result.private_aa_mutations.keys() {
@@ -95,7 +109,15 @@ pub fn graph_attach_new_node_in_place(
 
   // add the new node at the fine-tuned position while accounting for shared mutations
   // on the branch leading to the nearest node.
-  knit_into_graph(graph, nearest_node_key, result, &private_mutations, ref_seq_len, params)?;
+  knit_into_graph(
+    graph,
+    nearest_node_key,
+    result,
+    &private_mutations,
+    ref_seq_len,
+    params,
+    tip_label_key,
+  )?;
 
   Ok(())
 }
@@ -243,9 +265,13 @@ pub fn attach_to_internal_node(
   new_private_mutations: &BranchMutations,
   result: &NextcladeOutputs,
   divergence_new_node: f64,
+  tip_label_key: Option<&str>,
 ) -> Result<(), Report> {
   //generated auspice payload for new node
   let mut new_graph_node = create_new_auspice_node(result, new_private_mutations, divergence_new_node);
+  if let Some(key) = tip_label_key {
+    query_node_fill_tip_label(&mut new_graph_node, key)?;
+  }
   new_graph_node.tmp.private_mutations = new_private_mutations.clone();
 
   // Create and add the new node to the graph.
@@ -293,6 +319,7 @@ pub fn knit_into_graph(
   private_mutations: &BranchMutations,
   ref_seq_len: usize,
   params: &TreeBuilderParams,
+  tip_label_key: Option<&str>,
 ) -> Result<(), Report> {
   let masked_ranges = graph.data.meta.placement_mask_ranges().to_owned();
   let divergence_units = graph.data.tmp.divergence_units;
@@ -432,6 +459,7 @@ pub fn knit_into_graph(
       result,
       divergence_middle_node
         + calculate_branch_length(&muts_new_node.nuc_muts, &masked_ranges, divergence_units, ref_seq_len),
+      tip_label_key,
     )?;
   } else {
     //can simply attach node
@@ -441,6 +469,7 @@ pub fn knit_into_graph(
       private_mutations,
       result,
       target_node_div + calculate_branch_length(&muts_new_node.nuc_muts, &masked_ranges, divergence_units, ref_seq_len),
+      tip_label_key,
     )?;
   }
   Ok(())
