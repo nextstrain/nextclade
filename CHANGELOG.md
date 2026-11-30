@@ -1,3 +1,9 @@
+## Unreleased
+
+### Nextclade CLI and Nextclade Web: tree
+
+- **Labels for query sequences**: in datasets that show a metadata field as the default tip label, such as `strain`, the tips of query sequences had no label until you selected "Sample Name". Nextclade now writes the name of each query sequence into that field, so query sequences have labels in the default view. If no node of the reference tree has the field, Nextclade removes this default with a warning, and the tree shows sequence names. See the [documentation](https://docs.nextstrain.org/projects/nextclade/en/stable/user/input-files/04-reference-tree.html#default-tip-label)
+
 ## 3.30.0
 
 ### Nextclade CLI and Nextclade Web: recombination detection (experimental)
