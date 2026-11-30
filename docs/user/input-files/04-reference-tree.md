@@ -19,6 +19,12 @@ The phylogenetic reference tree which serves as a target for phylogenetic placem
 
 2. The tree **should** be sufficiently large and diverse to meet clade assignment expectations of a particular use-case, study or experiment. Only clades present on the reference tree can be assigned to [query sequences](01-sequence-data.md).
 
+### Default tip label
+
+`meta.display_defaults.tip_label` selects the node attribute that Auspice shows as the label of each tip, for example `strain`. Nextclade writes the name of each query sequence into this attribute, so that the query sequences have labels in the default view, next to the reference sequences. Set `tip_label` to an attribute that names the tip, and give it a text value on the reference tips. An attribute that describes a group of tips, such as `country`, would receive the names of the query sequences as values.
+
+If no node of the tree has the attribute, Nextclade removes the default and prints a warning, and the tree shows the node names as tip labels. Nextclade adds no attribute when `tip_label` is `"none"` or when the values of the attribute are not text, such as `num_date`.
+
 ### Extensions
 
 Auspice JSON trees prepared for usage in Nextclade can contain a set of extensions to the canonical Auspice JSON format. These extensions contain additional information that is used only in Nextclade and allows for more features during the analysis.
