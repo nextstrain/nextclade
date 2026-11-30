@@ -925,6 +925,50 @@ index 364b7ebb8fe6c88998699559405e490c6fcb85ae..05fc2460a8500c9e66e146ee0a3047d7
      Mousetrap.bind('d', () => {
        this.props.dispatch({ type: SET_MODAL, modal: this.props.modal ? null : 'download' });
      });
+diff --git a/src/components/tree/infoPanels/click.js b/src/components/tree/infoPanels/click.js
+index 68b6b1c07ad04562f9d8f27d46982c331eddc21b..1d5186e666383771d20db9b7c3d85b9a33cb35af 100644
+--- a/src/components/tree/infoPanels/click.js
++++ b/src/components/tree/infoPanels/click.js
+@@ -1,5 +1,5 @@
+ import React, { useEffect } from "react";
+-import { isValueValid, strainSymbol } from "../../../util/globals";
++import { isValueValid } from "../../../util/globals";
+ import { infoPanelStyles } from "../../../globalStyles";
+ import { numericToCalendar } from "../../../util/dateHelpers";
+ import { getTraitFromNode, getFullAuthorInfoFromNode, getVaccineFromNode,
+@@ -274,7 +274,8 @@ const NodeClickedPanel = ({selectedNode, nodesLhsTree, nodesRhsTree, clearSelect
+    * vs clicking on the tip (circle) itself */
+   const isTerminal = !node.hasChildren;
+   const isTip = !selectedNode.isBranch;
+-  const shouldShowNodeName = tipLabelKey!==strainSymbol || !isTerminal;
++  /* the node name of a tip adds information only when it differs from the tip label in the title */
++  const shouldShowNodeName = !isTerminal || getTraitFromNode(node, tipLabelKey)!==node.name;
+ 
+   return (
+     <div style={infoPanelStyles.modalContainer} onClick={() => clearSelectedNode(selectedNode)}>
+diff --git a/src/components/tree/infoPanels/hover.js b/src/components/tree/infoPanels/hover.js
+index a94cd570ed76fcb739b9160b363f1f142566bd3f..71565a8e7ec4960b77b9acf2c39ef9a0c1bc2073 100644
+--- a/src/components/tree/infoPanels/hover.js
++++ b/src/components/tree/infoPanels/hover.js
+@@ -5,7 +5,7 @@ import { getTipColorAttribute } from "../../../util/colorHelpers";
+ import { isColorByGenotype, decodeColorByGenotype } from "../../../util/getGenotype";
+ import { getTraitFromNode, getDivFromNode, getVaccineFromNode,
+   getFullAuthorInfoFromNode, getTipChanges, getBranchMutations } from "../../../util/treeMiscHelpers";
+-import { isValueValid, strainSymbol, NODE_VISIBLE } from "../../../util/globals";
++import { isValueValid, NODE_VISIBLE } from "../../../util/globals";
+ import { formatDivergence, getIdxOfInViewRootNode } from "../phyloTree/helpers";
+ import { parseIntervalsOfNsOrGaps } from "./MutationTable";
+ import { nodeDisplayName, dateInfo } from "./helpers";
+@@ -508,7 +508,8 @@ const HoverInfoPanel = ({
+           <div style={infoPanelStyles.tooltipHeading}>
+             {nodeDisplayName(t, node, tipLabelKey, false)}
+           </div>
+-          {tipLabelKey!==strainSymbol && <InfoLine name="Node name:" value={node.name}/>}
++          {/* the node name adds information only when it differs from the tip label in the heading */}
++          {getTraitFromNode(node, tipLabelKey)!==node.name && <InfoLine name="Node name:" value={node.name}/>}
+           <VaccineInfo node={node} t={t}/>
+           <TipMutations node={node} t={t}/>
+           <BranchLength node={node} t={t} isTerminal={true}/>
 diff --git a/src/components/tree/phyloTree/change.ts b/src/components/tree/phyloTree/change.ts
 index 911bb2cc1f89c896b22ed28d3517649cc2505f8f..8ff35fbe14412ee1156e3c4bcd4de851cc473870 100644
 --- a/src/components/tree/phyloTree/change.ts
