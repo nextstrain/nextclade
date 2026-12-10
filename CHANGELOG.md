@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Nextclade CLI and Nextclade Web: input sequences
+
+- **Comment lines in FASTA files**: Nextclade failed with the error "Expected character '>' at record start" on FASTA files that begin with lines starting with `;`. Nextclade now skips comment lines, which start with `;` or `#`, anywhere in the file. Before, a comment line inside a record, or at the start of the second of several input files, added its letters to the sequence before it. See [#1866](https://github.com/nextstrain/nextclade/issues/1866)
+
 ### Nextclade CLI and Nextclade Web: tree
 
 - **Labels for query sequences**: in datasets that show a metadata field as the default tip label, such as `strain`, the tips of query sequences had no label until you selected "Sample Name". Nextclade now writes the name of each query sequence into that field, so query sequences have labels in the default view. If no node of the reference tree has the field, Nextclade removes this default with a warning, and the tree shows sequence names. See the [documentation](https://docs.nextstrain.org/projects/nextclade/en/stable/user/input-files/04-reference-tree.html#default-tip-label)
