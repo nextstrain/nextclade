@@ -49,7 +49,7 @@ impl FastaRecord {
 
 /// Reader of FASTA records, from one or several concatenated files
 ///
-/// Skips blank lines and comment lines, which start with `;`, everywhere in the input. Comment lines carry
+/// Skips blank lines and comment lines, which start with `;` or `#`, everywhere in the input. Comment lines carry
 /// metadata about the file and never carry sequence data.
 pub struct FastaReader<'a> {
   reader: Box<dyn BufRead + 'a>,
@@ -152,9 +152,10 @@ impl<'a> FastaReader<'a> {
   }
 }
 
-/// Check whether the line is a comment line of the original (Pearson) FASTA format
+/// Check whether the line is a comment line: `;` as in the original (Pearson) FASTA format, or `#` as in the readers
+/// of the FASTA programs
 fn is_comment_line(line: &str) -> bool {
-  line.starts_with(';')
+  line.starts_with([';', '#'])
 }
 
 pub fn read_many_fasta<P: AsRef<Path>>(filepaths: &[P]) -> Result<Vec<FastaRecord>, Report> {
@@ -565,6 +566,8 @@ mod tests {
   #[case::between_records(           ">a\nACGT\n;meta\n>b\nTTTT\n",         &[("a", "ACGT"), ("b", "TTTT")])]
   #[case::comments_only(             ";meta\n;more meta\n",                 &[]                            )]
   #[case::semicolon_inside_seq_line( ">a\nAC;GT\n",                         &[("a", "ACGT")]               )]
+  #[case::hash_before_first_record(  "#meta\n>a\nACGT\n",                   &[("a", "ACGT")]               )]
+  #[case::hash_inside_record(        ">a\nAC\n#note\nGT\n",                 &[("a", "ACGT")]               )]
   #[trace]
   fn test_fasta_reader_skips_comment_lines(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
     let expected = expected
