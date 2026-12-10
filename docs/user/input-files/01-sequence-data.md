@@ -12,4 +12,6 @@ However, ambiguous [IUPAC characters](https://www.bioinformatics.org/sms/iupac.h
 
 Note: each id must start with `>`, plain text without header is not accepted.
 
+Nextclade skips comment lines, which start with `;` or `#`, anywhere in the file. When you provide several files, each file can start with a block of comment lines.
+
 > 💡 Nextclade CLI supports file compression and reading from standard input. See section [Compression, stdin](./compression) for more details.
