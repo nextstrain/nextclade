@@ -3,6 +3,7 @@
 ### Nextclade CLI and Nextclade Web: input sequences
 
 - **Comment lines in FASTA files**: Nextclade failed with the error "Expected character '>' at record start" on FASTA files that begin with lines starting with `;`. Nextclade now skips comment lines, which start with `;` or `#`, anywhere in the file. Before, a comment line inside a record, or at the start of the second of several input files, added its letters to the sequence before it. See [#1866](https://github.com/nextstrain/nextclade/issues/1866)
+- **Sequences lost after an unnamed first record**: when the first record of the input had an empty header line (`>` alone), Nextclade analyzed no sequences and reported no error. Nextclade now reads every record, also records without a name
 
 ### Nextclade CLI and Nextclade Web: tree
 
