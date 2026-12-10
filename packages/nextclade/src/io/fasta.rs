@@ -2,8 +2,7 @@ use crate::alphabet::aa::from_aa_seq;
 use crate::constants::REVERSE_COMPLEMENT_SUFFIX;
 use crate::gene::gene_map::GeneMap;
 use crate::io::compression::Decompressor;
-use crate::io::concat::Concat;
-use crate::io::file::{OutputWriter, create_file_or_stdout, open_file_or_stdin, open_stdin};
+use crate::io::file::{OutputWriter, create_file_or_stdout, is_path_stdin, open_file_or_stdin, open_stdin};
 use crate::io::fs::read_file_to_string;
 use crate::translate::translate_genes::CdsTranslation;
 use crate::utils::error::join_errors;
@@ -17,7 +16,10 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::vec;
 use tinytemplate::TinyTemplate;
+
+const UTF8_BYTE_ORDER_MARK: char = '\u{feff}';
 
 pub const fn is_char_allowed(c: char) -> bool {
   c.is_ascii_alphabetic() || c == '*'
@@ -31,28 +33,31 @@ pub struct FastaRecord {
   pub index: usize,
 }
 
-/// Reader of FASTA records, from one or several concatenated files
+/// Reader of FASTA records, from one or several files read one after another
 ///
 /// Yields every record of the input in order, also a record without a name or without a sequence, and ends at the
 /// end of the input or after the first error.
 ///
 /// Skips blank lines and comment lines, which start with `;` or `#`, everywhere in the input. Comment lines carry
 /// metadata about the file and never carry sequence data.
+///
+/// Accepts Unix and Windows line ends, and a UTF-8 byte-order mark at the start of each file. Rejects input that is
+/// not valid UTF-8 text, with an error that names the file and the line.
 pub struct FastaReader<'a> {
-  reader: Box<dyn BufRead + 'a>,
-  line: String,
+  /// Input being read
+  current: Option<FastaInput<'a>>,
+  /// Inputs after the current one, in input order
+  rest: vec::IntoIter<FastaInput<'a>>,
+  line: Vec<u8>,
+  /// Name of the next record, when the previous record ended at its header line
+  next_name: Option<String>,
   index: usize,
   failed: bool,
 }
 
 impl<'a> FastaReader<'a> {
   pub fn new(reader: Box<dyn BufRead + 'a>) -> Self {
-    Self {
-      reader,
-      line: String::new(),
-      index: 0,
-      failed: false,
-    }
+    Self::from_inputs(vec![FastaInput::new(reader, "the input")])
   }
 
   pub fn from_str(contents: &'a impl AsRef<str>) -> Result<Self, Report> {
@@ -61,9 +66,13 @@ impl<'a> FastaReader<'a> {
   }
 
   pub fn from_str_and_path(contents: &'static str, filepath: impl AsRef<Path>) -> Result<Self, Report> {
+    let filepath = filepath.as_ref();
     let decompressor = Decompressor::from_str_and_path(contents, filepath)?;
     let reader = BufReader::new(decompressor);
-    Ok(Self::new(Box::new(reader)))
+    Ok(Self::from_inputs(vec![FastaInput::new(
+      Box::new(reader),
+      input_name(filepath),
+    )]))
   }
 
   pub fn from_path(filepath: impl AsRef<Path>) -> Result<Self, Report> {
@@ -74,65 +83,110 @@ impl<'a> FastaReader<'a> {
   pub fn from_paths<P: AsRef<Path>>(filepaths: &[P]) -> Result<Self, Report> {
     if filepaths.is_empty() {
       info!("Reading input fasta from standard input");
-      return Ok(Self::new(open_stdin()?));
+      return Ok(Self::from_inputs(vec![FastaInput::new(
+        open_stdin()?,
+        "standard input",
+      )]));
     }
 
-    let readers: Vec<Box<dyn BufRead + 'a>> = filepaths
+    let inputs = filepaths
       .iter()
-      .map(|filepath| -> Result<Box<dyn BufRead + 'a>, Report> { open_file_or_stdin(Some(&filepath)) })
-      .collect::<Result<Vec<Box<dyn BufRead + 'a>>, Report>>()?;
+      .map(|filepath| -> Result<FastaInput<'a>, Report> {
+        let reader = open_file_or_stdin(Some(filepath))?;
+        Ok(FastaInput::new(reader, input_name(filepath.as_ref())))
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
 
-    let concat = Concat::with_delimiter(readers.into_iter(), Some(b"\n".to_vec()));
-    let concat_buf = BufReader::new(concat);
+    Ok(Self::from_inputs(inputs))
+  }
 
-    Ok(Self::new(Box::new(concat_buf)))
+  fn from_inputs(inputs: Vec<FastaInput<'a>>) -> Self {
+    let mut inputs = inputs.into_iter();
+    Self {
+      current: inputs.next(),
+      rest: inputs,
+      line: vec![],
+      next_name: None,
+      index: 0,
+      failed: false,
+    }
   }
 
   /// Read the next record, or return `None` at the end of the input
-  #[allow(clippy::string_slice)]
   fn read_next(&mut self) -> Result<Option<FastaRecord>, Report> {
-    if self.line.is_empty() {
-      loop {
-        self.line.clear();
-
-        let n_bytes = self.reader.read_line(&mut self.line)?;
-        if n_bytes == 0 {
-          return Ok(None);
-        }
-
-        if !self.line.trim_end().is_empty() && !is_comment_line(&self.line) {
-          break;
-        }
-      }
-    }
-
-    if !self.line.starts_with('>') {
-      return make_error!("Expected character '>' at record start.");
-    }
-
-    let mut record = FastaRecord {
-      seq_name: self.line[1..].trim().to_owned(),
-      seq: String::new(),
-      index: self.index,
+    let seq_name = match self.next_name.take() {
+      Some(seq_name) => seq_name,
+      None => match self.read_first_name()? {
+        Some(seq_name) => seq_name,
+        None => return Ok(None),
+      },
     };
 
-    loop {
-      self.line.clear();
-      self.reader.read_line(&mut self.line)?;
-      if self.line.is_empty() || self.line.starts_with('>') {
-        break;
+    let mut seq = String::new();
+    while let Some(line) = self.read_line()? {
+      match line {
+        Line::Header(next_name) => {
+          self.next_name = Some(next_name);
+          break;
+        }
+        Line::Sequence(fragment) => push_sequence_fragment(&mut seq, fragment),
+        Line::Blank | Line::Comment => {}
       }
-
-      if is_comment_line(&self.line) {
-        continue;
-      }
-
-      push_sequence_fragment(&mut record.seq, self.line.trim_end());
     }
 
+    let record = FastaRecord {
+      seq_name,
+      seq,
+      index: self.index,
+    };
     self.index += 1;
 
     Ok(Some(record))
+  }
+
+  /// Skip the blank and comment lines before the first record, and return the name of the first record
+  fn read_first_name(&mut self) -> Result<Option<String>, Report> {
+    while let Some(line) = self.read_line()? {
+      match line {
+        Line::Header(seq_name) => return Ok(Some(seq_name)),
+        Line::Sequence(_) => return make_error!("Expected character '>' at record start."),
+        Line::Blank | Line::Comment => {}
+      }
+    }
+    Ok(None)
+  }
+
+  /// Read and classify the next line, or return `None` after the last line of the last input
+  ///
+  /// A line ends at `\n`, and a `\r` before it is removed, so that Unix and Windows line ends both work.
+  fn read_line(&mut self) -> Result<Option<Line<'_>>, Report> {
+    while let Some(input) = &mut self.current {
+      self.line.clear();
+      let n_bytes = input
+        .reader
+        .read_until(b'\n', &mut self.line)
+        .wrap_err_with(|| format!("When reading {}", input.name))?;
+      if n_bytes == 0 {
+        self.current = self.rest.next();
+        continue;
+      }
+      input.line_number += 1;
+
+      let Ok(line) = str::from_utf8(strip_line_end(&self.line)) else {
+        return make_error!(
+          "Line {} of {} is not valid UTF-8 text. Convert the input to UTF-8, for example with 'iconv -f <encoding of the input> -t UTF-8'",
+          input.line_number,
+          input.name
+        );
+      };
+      let line = if input.line_number == 1 {
+        line.strip_prefix(UTF8_BYTE_ORDER_MARK).unwrap_or(line)
+      } else {
+        line
+      };
+      return Ok(Some(parse_line(line)));
+    }
+    Ok(None)
   }
 }
 
@@ -149,10 +203,64 @@ impl Iterator for FastaReader<'_> {
   }
 }
 
-/// Check whether the line is a comment line: `;` as in the original (Pearson) FASTA format, or `#` as in the readers
-/// of the FASTA programs
-fn is_comment_line(line: &str) -> bool {
-  line.starts_with([';', '#'])
+/// One input file of a FASTA reader
+struct FastaInput<'a> {
+  reader: Box<dyn BufRead + 'a>,
+  /// Name of the input in error messages, such as `file 'sequences.fasta'`
+  name: String,
+  /// Number of the last line read
+  line_number: usize,
+}
+
+impl<'a> FastaInput<'a> {
+  fn new(reader: Box<dyn BufRead + 'a>, name: impl Into<String>) -> Self {
+    Self {
+      reader,
+      name: name.into(),
+      line_number: 0,
+    }
+  }
+}
+
+/// Line of FASTA input
+enum Line<'a> {
+  /// Header line, with the name of its record
+  Header(String),
+  Comment,
+  /// Empty line, or a line of whitespace only
+  Blank,
+  Sequence(&'a str),
+}
+
+/// Name of an input file in error messages
+fn input_name(filepath: &Path) -> String {
+  if is_path_stdin(filepath) {
+    "standard input".to_owned()
+  } else {
+    format!("file '{}'", filepath.display())
+  }
+}
+
+/// Remove the line end, `\n` or `\r\n`, from a line
+fn strip_line_end(line: &[u8]) -> &[u8] {
+  let line = line.strip_suffix(b"\n").unwrap_or(line);
+  line.strip_suffix(b"\r").unwrap_or(line)
+}
+
+/// Classify a line, given without its line end, by its first character
+///
+/// Comment lines start with `;`, as in the original (Pearson) FASTA format, or with `#`, as in the readers of the FASTA
+/// programs.
+fn parse_line(line: &str) -> Line<'_> {
+  if let Some(name) = line.strip_prefix('>') {
+    return Line::Header(name.trim().to_owned());
+  }
+  match line.chars().next() {
+    Some(';' | '#') => Line::Comment,
+    Some(c) if !c.is_whitespace() => Line::Sequence(line),
+    _ if line.trim().is_empty() => Line::Blank,
+    _ => Line::Sequence(line),
+  }
 }
 
 /// Append the allowed characters of a sequence line to the sequence, in upper case
@@ -309,6 +417,7 @@ pub fn parse_fasta_header(header: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
   use crate::assert_error;
+  use crate::io::fasta::{FastaInput, FastaReader};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
@@ -330,6 +439,9 @@ mod tests {
   #[case::last_header_without_sequence(  ">a\nAC\n>b",                    &[("a", "AC"), ("b", "")]              )]
   #[case::unnamed_first_record(          ">\nACGT\n>b\nTT\n",             &[("", "ACGT"), ("b", "TT")]           )]
   #[case::unnamed_empty_first_record(    ">\n>b\nTT\n",                   &[("", ""), ("b", "TT")]               )]
+  #[case::crlf_line_ends(                ">a d\r\nAC\r\nGT\r\n>b\r\nTT\r\n", &[("a d", "ACGT"), ("b", "TT")]   )]
+  #[case::byte_order_mark(               "\u{feff}>a\nACGT\n",           &[("a", "ACGT")]                       )]
+  #[case::unicode_blank_line(            "\u{a0}\n>a\nACGT\n",             &[("a", "ACGT")]                       )]
   #[case::lowercase_sequence(            ">a\nacgt\nAc*n\n",               &[("a", "ACGTAC*N")]                   )]
   #[trace]
   fn test_fasta_reader_reads_records(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
@@ -348,6 +460,28 @@ mod tests {
   #[trace]
   fn test_fasta_reader_skips_comment_lines(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
     assert_eq!(helpers::records(expected), helpers::read_all(data));
+  }
+
+  #[rstest]
+  fn test_fasta_reader_reads_each_file_from_its_start() {
+    let reader = FastaReader::from_inputs(vec![
+      FastaInput::new(Box::new(&b"\xEF\xBB\xBF>a\nAC"[..]), "file 'a.fasta'"),
+      FastaInput::new(Box::new(&b"\xEF\xBB\xBF;meta\n>b\nTT\n"[..]), "file 'b.fasta'"),
+    ]);
+    let records = reader.collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(helpers::records(&[("a", "AC"), ("b", "TT")]), records);
+  }
+
+  #[rstest]
+  fn test_fasta_reader_rejects_invalid_utf8_with_file_and_line() {
+    let reader = FastaReader::from_inputs(vec![
+      FastaInput::new(Box::new(&b">a\nAC\n"[..]), "file 'a.fasta'"),
+      FastaInput::new(Box::new(&b">b\nTT\n>c \xff\nGG\n"[..]), "file 'b.fasta'"),
+    ]);
+    assert_error!(
+      reader.collect::<Result<Vec<_>, _>>(),
+      "Line 3 of file 'b.fasta' is not valid UTF-8 text. Convert the input to UTF-8, for example with 'iconv -f <encoding of the input> -t UTF-8'"
+    );
   }
 
   mod helpers {
