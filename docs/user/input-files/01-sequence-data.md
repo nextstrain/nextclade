@@ -14,4 +14,6 @@ Note: each id must start with `>`, plain text without header is not accepted.
 
 Nextclade skips comment lines, which start with `;` or `#`, anywhere in the file. When you provide several files, each file can start with a block of comment lines.
 
+Nextclade accepts Unix and Windows line ends, and a UTF-8 byte-order mark at the start of each file. Nextclade CLI needs UTF-8 text, and Nextclade Web detects the encoding of each file.
+
 > 💡 Nextclade CLI supports file compression and reading from standard input. See section [Compression, stdin](./compression) for more details.
