@@ -47,6 +47,10 @@ impl FastaRecord {
   }
 }
 
+/// Reader of FASTA records, from one or several concatenated files
+///
+/// Skips blank lines and comment lines, which start with `;`, everywhere in the input. Comment lines carry
+/// metadata about the file and never carry sequence data.
 pub struct FastaReader<'a> {
   reader: Box<dyn BufRead + 'a>,
   line: String,
@@ -108,7 +112,7 @@ impl<'a> FastaReader<'a> {
           return Ok(());
         }
 
-        if !self.line.trim_end().is_empty() {
+        if !self.line.trim_end().is_empty() && !is_comment_line(&self.line) {
           break;
         }
       }
@@ -127,6 +131,10 @@ impl<'a> FastaReader<'a> {
         break;
       }
 
+      if is_comment_line(&self.line) {
+        continue;
+      }
+
       let fragment = self
         .line
         .trim_end()
@@ -142,6 +150,11 @@ impl<'a> FastaReader<'a> {
 
     Ok(())
   }
+}
+
+/// Check whether the line is a comment line of the original (Pearson) FASTA format
+fn is_comment_line(line: &str) -> bool {
+  line.starts_with(';')
 }
 
 pub fn read_many_fasta<P: AsRef<Path>>(filepaths: &[P]) -> Result<Vec<FastaRecord>, Report> {
@@ -292,6 +305,7 @@ pub fn parse_fasta_header(header: &str) -> (String, String) {
 mod tests {
   use super::*;
   use crate::o;
+  use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::io::Cursor;
@@ -542,5 +556,43 @@ mod tests {
         index: 2,
       }
     );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::before_first_record(       "\n;meta\n\n;more meta\n>a\nACGT\n",   &[("a", "ACGT")]               )]
+  #[case::inside_record(             ">a\nAC\n;note\nGT\n",                 &[("a", "ACGT")]               )]
+  #[case::between_records(           ">a\nACGT\n;meta\n>b\nTTTT\n",         &[("a", "ACGT"), ("b", "TTTT")])]
+  #[case::comments_only(             ";meta\n;more meta\n",                 &[]                            )]
+  #[case::semicolon_inside_seq_line( ">a\nAC;GT\n",                         &[("a", "ACGT")]               )]
+  #[trace]
+  fn test_fasta_reader_skips_comment_lines(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
+    let expected = expected
+      .iter()
+      .enumerate()
+      .map(|(index, (seq_name, seq))| FastaRecord {
+        seq_name: o!(*seq_name),
+        seq: o!(*seq),
+        index,
+      })
+      .collect_vec();
+    assert_eq!(expected, helpers::read_all(data));
+  }
+
+  mod helpers {
+    use crate::io::fasta::{FastaReader, FastaRecord};
+
+    pub fn read_all(data: &str) -> Vec<FastaRecord> {
+      let mut reader = FastaReader::from_str(&data).unwrap();
+      let mut records = vec![];
+      loop {
+        let mut record = FastaRecord::new();
+        reader.read(&mut record).unwrap();
+        if record.is_empty() {
+          return records;
+        }
+        records.push(record);
+      }
+    }
   }
 }
