@@ -4,7 +4,7 @@ use eyre::WrapErr;
 use itertools::Itertools;
 use maplit::btreemap;
 use nextclade::io::dataset::DatasetsIndexJson;
-use nextclade::io::fasta::{FastaReader, FastaRecord};
+use nextclade::io::fasta::FastaReader;
 use nextclade::io::json::{JsonPretty, json_parse, json_stringify};
 use nextclade::sort::minimizer_index::MinimizerIndexJson;
 use nextclade::sort::minimizer_search::{
@@ -66,17 +66,13 @@ impl NextcladeSeqAutodetectWasm {
   }
 
   pub fn autodetect(&mut self, qry_fasta_str: &str, callback: &js_sys::Function) -> Result<(), JsError> {
-    let mut reader = jserr(FastaReader::from_str(&qry_fasta_str).wrap_err_with(|| "When creating fasta reader"))?;
+    let reader = jserr(FastaReader::from_str(&qry_fasta_str).wrap_err_with(|| "When creating fasta reader"))?;
 
     let mut batch = vec![];
     let mut last_flush = date_now();
 
-    loop {
-      let mut fasta_record = FastaRecord::default();
-      jserr(reader.read(&mut fasta_record).wrap_err("When reading a fasta record"))?;
-      if fasta_record.is_empty() {
-        break;
-      }
+    for fasta_record in reader {
+      let fasta_record = jserr(fasta_record.wrap_err("When reading a fasta record"))?;
 
       let result = jserr(
         run_minimizer_search(&fasta_record, &self.minimizer_index, &self.search_params).wrap_err_with(|| {

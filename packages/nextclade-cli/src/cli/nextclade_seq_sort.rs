@@ -140,13 +140,8 @@ pub(crate) fn sort_sequences(
 
     let reader = s.spawn(move || -> Result<(), Report> {
       (|| {
-        let mut reader = FastaReader::from_paths(input_fastas)?;
-        loop {
-          let mut record = FastaRecord::default();
-          reader.read(&mut record)?;
-          if record.is_empty() {
-            break;
-          }
+        for record in FastaReader::from_paths(input_fastas)? {
+          let record = record?;
           // A closed channel means that all search threads stopped, and the thread that failed reports its error
           if fasta_sender.send(record).is_err() {
             break;
@@ -266,14 +261,10 @@ fn writer_thread(
       verbose,
       stats_output,
     )?;
-    let mut reader = FastaReader::from_paths(input_fastas)?;
+    let reader = FastaReader::from_paths(input_fastas)?;
     let mut writer = DatasetSortWriter::new(output_path, output_dir, output_results_tsv)?;
-    loop {
-      let mut record = FastaRecord::default();
-      reader.read(&mut record)?;
-      if record.is_empty() {
-        break;
-      }
+    for record in reader {
+      let record = record?;
 
       let datasets = find_best_suggestion_for_seq(&best_datasets, record.index)
         .into_iter()

@@ -31,23 +31,10 @@ pub struct FastaRecord {
   pub index: usize,
 }
 
-impl FastaRecord {
-  pub fn new() -> Self {
-    Self::default()
-  }
-
-  pub fn clear(&mut self) {
-    self.seq_name.clear();
-    self.seq.clear();
-    self.index = 0;
-  }
-
-  pub const fn is_empty(&self) -> bool {
-    self.seq_name.is_empty() && self.seq_name.is_empty() && self.index == 0
-  }
-}
-
 /// Reader of FASTA records, from one or several concatenated files
+///
+/// Yields every record of the input in order, also a record without a name or without a sequence, and ends at the
+/// end of the input or after the first error.
 ///
 /// Skips blank lines and comment lines, which start with `;` or `#`, everywhere in the input. Comment lines carry
 /// metadata about the file and never carry sequence data.
@@ -55,6 +42,7 @@ pub struct FastaReader<'a> {
   reader: Box<dyn BufRead + 'a>,
   line: String,
   index: usize,
+  failed: bool,
 }
 
 impl<'a> FastaReader<'a> {
@@ -63,6 +51,7 @@ impl<'a> FastaReader<'a> {
       reader,
       line: String::new(),
       index: 0,
+      failed: false,
     }
   }
 
@@ -99,17 +88,16 @@ impl<'a> FastaReader<'a> {
     Ok(Self::new(Box::new(concat_buf)))
   }
 
+  /// Read the next record, or return `None` at the end of the input
   #[allow(clippy::string_slice)]
-  pub fn read(&mut self, record: &mut FastaRecord) -> Result<(), Report> {
-    record.clear();
-
+  fn read_next(&mut self) -> Result<Option<FastaRecord>, Report> {
     if self.line.is_empty() {
       loop {
         self.line.clear();
 
         let n_bytes = self.reader.read_line(&mut self.line)?;
         if n_bytes == 0 {
-          return Ok(());
+          return Ok(None);
         }
 
         if !self.line.trim_end().is_empty() && !is_comment_line(&self.line) {
@@ -122,7 +110,11 @@ impl<'a> FastaReader<'a> {
       return make_error!("Expected character '>' at record start.");
     }
 
-    self.line[1..].trim().clone_into(&mut record.seq_name);
+    let mut record = FastaRecord {
+      seq_name: self.line[1..].trim().to_owned(),
+      seq: String::new(),
+      index: self.index,
+    };
 
     loop {
       self.line.clear();
@@ -145,10 +137,22 @@ impl<'a> FastaReader<'a> {
       record.seq.extend(fragment);
     }
 
-    record.index = self.index;
     self.index += 1;
 
-    Ok(())
+    Ok(Some(record))
+  }
+}
+
+impl Iterator for FastaReader<'_> {
+  type Item = Result<FastaRecord, Report>;
+
+  fn next(&mut self) -> Option<Self::Item> {
+    if self.failed {
+      return None;
+    }
+    let result = self.read_next().transpose();
+    self.failed = matches!(result, Some(Err(_)));
+    result
   }
 }
 
@@ -159,19 +163,7 @@ fn is_comment_line(line: &str) -> bool {
 }
 
 pub fn read_many_fasta<P: AsRef<Path>>(filepaths: &[P]) -> Result<Vec<FastaRecord>, Report> {
-  let mut reader = FastaReader::from_paths(filepaths)?;
-  let mut fasta_records = Vec::<FastaRecord>::new();
-
-  loop {
-    let mut record = FastaRecord::default();
-    reader.read(&mut record)?;
-    if record.is_empty() {
-      break;
-    }
-    fasta_records.push(record);
-  }
-
-  Ok(fasta_records)
+  FastaReader::from_paths(filepaths)?.collect()
 }
 
 pub fn read_one_fasta_from_file(filepath: impl AsRef<Path>) -> Result<FastaRecord, Report> {
@@ -195,11 +187,9 @@ pub fn read_one_fasta_from_reader(reader: impl BufRead) -> Result<FastaRecord, R
 }
 
 pub fn read_one_fasta_from_fasta_reader(mut reader: FastaReader) -> Result<FastaRecord, Report> {
-  let mut record = FastaRecord::default();
-  reader.read(&mut record)?;
-  if record.is_empty() {
+  let Some(record) = reader.next().transpose()? else {
     return make_error!("Expected exactly one FASTA record, but found none");
-  }
+  };
   if record.seq.is_empty() {
     return make_error!("Sequence is empty, but a non-empty sequence was expected");
   }
@@ -324,6 +314,8 @@ mod tests {
   #[case::blank_lines_between_records(   "\n>a\n\nAC\n\n\n>b\nGCTA\n\n",  &[("a", "AC"), ("b", "GCTA")]          )]
   #[case::header_without_sequence(       ">a\nAC\n>b\n>c\nGG",            &[("a", "AC"), ("b", ""), ("c", "GG")] )]
   #[case::last_header_without_sequence(  ">a\nAC\n>b",                    &[("a", "AC"), ("b", "")]              )]
+  #[case::unnamed_first_record(          ">\nACGT\n>b\nTT\n",             &[("", "ACGT"), ("b", "TT")]           )]
+  #[case::unnamed_empty_first_record(    ">\n>b\nTT\n",                   &[("", ""), ("b", "TT")]               )]
   #[trace]
   fn test_fasta_reader_reads_records(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
     assert_eq!(helpers::records(expected), helpers::read_all(data));
@@ -354,16 +346,7 @@ mod tests {
     }
 
     pub fn try_read_all(data: &str) -> Result<Vec<FastaRecord>, Report> {
-      let mut reader = FastaReader::from_str(&data)?;
-      let mut records = vec![];
-      loop {
-        let mut record = FastaRecord::new();
-        reader.read(&mut record)?;
-        if record.is_empty() {
-          return Ok(records);
-        }
-        records.push(record);
-      }
+      FastaReader::from_str(&data)?.collect()
     }
 
     /// Records with the given names and sequences, indexed in input order

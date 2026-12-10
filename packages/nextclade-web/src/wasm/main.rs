@@ -79,14 +79,10 @@ impl NextcladeWasm {
   }
 
   pub fn parse_query_sequences(qry_fasta_str: &str, callback: &js_sys::Function) -> Result<(), JsError> {
-    let mut reader = jserr(FastaReader::from_str(&qry_fasta_str).wrap_err_with(|| "When creating fasta reader"))?;
+    let reader = jserr(FastaReader::from_str(&qry_fasta_str).wrap_err_with(|| "When creating fasta reader"))?;
 
-    loop {
-      let mut record = FastaRecord::default();
-      jserr(reader.read(&mut record).wrap_err_with(|| "When reading a fasta record"))?;
-      if record.is_empty() {
-        break;
-      }
+    for record in reader {
+      let record = jserr(record.wrap_err_with(|| "When reading a fasta record"))?;
 
       let index = JsValue::from(record.index);
       let seq_name = JsValue::from(record.seq_name);

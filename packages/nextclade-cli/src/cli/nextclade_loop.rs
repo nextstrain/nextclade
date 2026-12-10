@@ -84,13 +84,8 @@ pub fn nextclade_run(mut run_args: NextcladeRunArgs) -> Result<(), Report> {
     let thread_errors_cloned = Arc::clone(&thread_errors);
     s.spawn(move || {
       let result = (|| {
-        let mut reader = FastaReader::from_paths(&run_args.inputs.input_fastas)?;
-        loop {
-          let mut record = FastaRecord::default();
-          reader.read(&mut record)?;
-          if record.is_empty() {
-            break;
-          }
+        for record in FastaReader::from_paths(&run_args.inputs.input_fastas)? {
+          let record = record?;
           // A closed channel means that all analysis threads stopped, and the thread that failed reports its error
           if fasta_sender.send(record).is_err() {
             break;
