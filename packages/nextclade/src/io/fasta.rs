@@ -127,14 +127,7 @@ impl<'a> FastaReader<'a> {
         continue;
       }
 
-      let fragment = self
-        .line
-        .trim_end()
-        .chars()
-        .filter(|c| is_char_allowed(*c))
-        .map(|c| c.to_ascii_uppercase());
-
-      record.seq.extend(fragment);
+      push_sequence_fragment(&mut record.seq, self.line.trim_end());
     }
 
     self.index += 1;
@@ -160,6 +153,27 @@ impl Iterator for FastaReader<'_> {
 /// of the FASTA programs
 fn is_comment_line(line: &str) -> bool {
   line.starts_with([';', '#'])
+}
+
+/// Append the allowed characters of a sequence line to the sequence, in upper case
+///
+/// Copies a line of allowed characters only, the usual case, in one piece, because a copy per character costs most of
+/// the reading time.
+fn push_sequence_fragment(seq: &mut String, fragment: &str) {
+  if fragment.bytes().all(|byte| is_char_allowed(char::from(byte))) {
+    let start = seq.len();
+    seq.push_str(fragment);
+    if let Some(appended) = seq.get_mut(start..) {
+      appended.make_ascii_uppercase();
+    }
+  } else {
+    seq.extend(
+      fragment
+        .bytes()
+        .filter(|&byte| is_char_allowed(char::from(byte)))
+        .map(|byte| char::from(byte.to_ascii_uppercase())),
+    );
+  }
 }
 
 pub fn read_many_fasta<P: AsRef<Path>>(filepaths: &[P]) -> Result<Vec<FastaRecord>, Report> {
@@ -316,6 +330,7 @@ mod tests {
   #[case::last_header_without_sequence(  ">a\nAC\n>b",                    &[("a", "AC"), ("b", "")]              )]
   #[case::unnamed_first_record(          ">\nACGT\n>b\nTT\n",             &[("", "ACGT"), ("b", "TT")]           )]
   #[case::unnamed_empty_first_record(    ">\n>b\nTT\n",                   &[("", ""), ("b", "TT")]               )]
+  #[case::lowercase_sequence(            ">a\nacgt\nAc*n\n",               &[("a", "ACGTAC*N")]                   )]
   #[trace]
   fn test_fasta_reader_reads_records(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
     assert_eq!(helpers::records(expected), helpers::read_all(data));
