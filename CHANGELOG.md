@@ -4,6 +4,7 @@
 
 - **Comment lines in FASTA files**: Nextclade failed with the error "Expected character '>' at record start" on FASTA files that begin with lines starting with `;`. Nextclade now skips comment lines, which start with `;` or `#`, anywhere in the file. Before, a comment line inside a record, or at the start of the second of several input files, added its letters to the sequence before it. See [#1866](https://github.com/nextstrain/nextclade/issues/1866)
 - **Sequences lost after an unnamed first record**: when the first record of the input had an empty header line (`>` alone), Nextclade analyzed no sequences and reported no error. Nextclade now reads every record, also records without a name
+- **Byte-order mark and encoding errors in Nextclade CLI**: Nextclade CLI rejected FASTA files that start with a UTF-8 byte-order mark, with the error "Expected character '>' at record start". Nextclade CLI now ignores the mark at the start of each input file. Input that is not valid UTF-8 text failed with the error "stream did not contain valid UTF-8", which named neither the file nor the line. The error now names both and says how to convert the input to UTF-8
 
 ### Nextclade CLI and Nextclade Web: tree
 
