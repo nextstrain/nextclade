@@ -108,3 +108,7 @@ harness = false
 [[bench]]
 name = "bench_seed_alignment"
 harness = false
+
+[[bench]]
+name = "bench_fasta_read"
+harness = false
