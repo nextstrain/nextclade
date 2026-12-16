@@ -304,259 +304,29 @@ pub fn parse_fasta_header(header: &str) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
-  use crate::o;
-  use itertools::Itertools;
+  use crate::assert_error;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
-  use std::io::Cursor;
 
   #[rstest]
   fn test_fasta_reader_fail_on_non_fasta() {
-    let data =
-      b"This is not a valid FASTA string.\nIt is not empty, and not entirely whitespace\nbut does not contain 'greater than' character.\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-    let mut record = FastaRecord::new();
-    assert_eq!(
-      reader.read(&mut record).unwrap_err().to_string(),
-      "Expected character '>' at record start."
-    );
+    let data = "This is not a valid FASTA string.\nIt is not empty, and not entirely whitespace\nbut does not contain 'greater than' character.\n";
+    assert_error!(helpers::try_read_all(data), "Expected character '>' at record start.");
   }
 
+  #[rustfmt::skip]
   #[rstest]
-  fn test_fasta_reader_read_empty() {
-    let data = b"";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert!(record.is_empty());
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_whitespace_only() {
-    let data = b"\n \n \n\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert!(record.is_empty());
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_single_record() {
-    let data = b">seq1\nATCG\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(record.seq_name, "seq1");
-    assert_eq!(record.seq, "ATCG");
-    assert_eq!(record.index, 0);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_single_record_with_leading_newline() {
-    let data = b"\n>seq1\nATCG\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(record.seq_name, "seq1");
-    assert_eq!(record.seq, "ATCG");
-    assert_eq!(record.index, 0);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_single_record_with_multiple_leading_newlines() {
-    let data = b"\n\n\n>seq1\nATCG\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(record.seq_name, "seq1");
-    assert_eq!(record.seq, "ATCG");
-    assert_eq!(record.index, 0);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_single_record_without_trailing_newline() {
-    let data = b">seq1\nATCG";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(record.seq_name, "seq1");
-    assert_eq!(record.seq, "ATCG");
-    assert_eq!(record.index, 0);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_multiple_records() {
-    let data = b">seq1\nATCG\n>seq2\nGCTA\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record1 = FastaRecord::new();
-    reader.read(&mut record1).unwrap();
-
-    let mut record2 = FastaRecord::new();
-    reader.read(&mut record2).unwrap();
-
-    assert_eq!(record1.seq_name, "seq1");
-    assert_eq!(record1.seq, "ATCG");
-    assert_eq!(record1.index, 0);
-
-    assert_eq!(record2.seq_name, "seq2");
-    assert_eq!(record2.seq, "GCTA");
-    assert_eq!(record2.index, 1);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_empty_lines_between_records() {
-    let data = b"\n>seq1\n\nATCG\n\n\n>seq2\nGCTA\n\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record1 = FastaRecord::new();
-    reader.read(&mut record1).unwrap();
-
-    let mut record2 = FastaRecord::new();
-    reader.read(&mut record2).unwrap();
-
-    assert_eq!(record1.seq_name, "seq1");
-    assert_eq!(record1.seq, "ATCG");
-    assert_eq!(record1.index, 0);
-
-    assert_eq!(record2.seq_name, "seq2");
-    assert_eq!(record2.seq, "GCTA");
-    assert_eq!(record2.index, 1);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_read_with_trailing_newline() {
-    let data = b">seq1\nATCG\n\n";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(record.seq_name, "seq1");
-    assert_eq!(record.seq, "ATCG");
-    assert_eq!(record.index, 0);
-  }
-
-  #[rstest]
-  fn test_fasta_reader_example_1() {
-    let data = b"\n\n>a\nACGCTCGATC\n\n>b\nCCGCGC";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("a"),
-        seq: o!("ACGCTCGATC"),
-        index: 0,
-      }
-    );
-
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("b"),
-        seq: o!("CCGCGC"),
-        index: 1,
-      }
-    );
-  }
-
-  #[rstest]
-  fn test_fasta_reader_example_2() {
-    let data = b">a\nACGCTCGATC\n>b\nCCGCGC\n>c";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("a"),
-        seq: o!("ACGCTCGATC"),
-        index: 0,
-      }
-    );
-
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("b"),
-        seq: o!("CCGCGC"),
-        index: 1,
-      }
-    );
-
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("c"),
-        seq: o!(""),
-        index: 2,
-      }
-    );
-  }
-
-  #[rstest]
-  fn test_fasta_reader_example_3() {
-    let data = b">a\nACGCTCGATC\n>b\n>c\nCCGCGC";
-    let mut reader = FastaReader::new(Box::new(Cursor::new(data)));
-
-    let mut record = FastaRecord::new();
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("a"),
-        seq: o!("ACGCTCGATC"),
-        index: 0,
-      }
-    );
-
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("b"),
-        seq: o!(""),
-        index: 1,
-      }
-    );
-
-    reader.read(&mut record).unwrap();
-
-    assert_eq!(
-      record,
-      FastaRecord {
-        seq_name: o!("c"),
-        seq: o!("CCGCGC"),
-        index: 2,
-      }
-    );
+  #[case::empty(                         "",                              &[]                                    )]
+  #[case::blank_lines_only(              "\n \n \n\n",                    &[]                                    )]
+  #[case::single_record(                 ">seq1\nATCG\n",                 &[("seq1", "ATCG")]                    )]
+  #[case::leading_blank_lines(           "\n\n\n>seq1\nATCG\n",           &[("seq1", "ATCG")]                    )]
+  #[case::no_trailing_newline(           ">seq1\nATCG",                   &[("seq1", "ATCG")]                    )]
+  #[case::blank_lines_between_records(   "\n>a\n\nAC\n\n\n>b\nGCTA\n\n",  &[("a", "AC"), ("b", "GCTA")]          )]
+  #[case::header_without_sequence(       ">a\nAC\n>b\n>c\nGG",            &[("a", "AC"), ("b", ""), ("c", "GG")] )]
+  #[case::last_header_without_sequence(  ">a\nAC\n>b",                    &[("a", "AC"), ("b", "")]              )]
+  #[trace]
+  fn test_fasta_reader_reads_records(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
+    assert_eq!(helpers::records(expected), helpers::read_all(data));
   }
 
   #[rustfmt::skip]
@@ -570,32 +340,43 @@ mod tests {
   #[case::hash_inside_record(        ">a\nAC\n#note\nGT\n",                 &[("a", "ACGT")]               )]
   #[trace]
   fn test_fasta_reader_skips_comment_lines(#[case] data: &str, #[case] expected: &[(&str, &str)]) {
-    let expected = expected
-      .iter()
-      .enumerate()
-      .map(|(index, (seq_name, seq))| FastaRecord {
-        seq_name: o!(*seq_name),
-        seq: o!(*seq),
-        index,
-      })
-      .collect_vec();
-    assert_eq!(expected, helpers::read_all(data));
+    assert_eq!(helpers::records(expected), helpers::read_all(data));
   }
 
   mod helpers {
     use crate::io::fasta::{FastaReader, FastaRecord};
+    use crate::o;
+    use eyre::Report;
+    use itertools::Itertools;
 
     pub fn read_all(data: &str) -> Vec<FastaRecord> {
-      let mut reader = FastaReader::from_str(&data).unwrap();
+      try_read_all(data).unwrap()
+    }
+
+    pub fn try_read_all(data: &str) -> Result<Vec<FastaRecord>, Report> {
+      let mut reader = FastaReader::from_str(&data)?;
       let mut records = vec![];
       loop {
         let mut record = FastaRecord::new();
-        reader.read(&mut record).unwrap();
+        reader.read(&mut record)?;
         if record.is_empty() {
-          return records;
+          return Ok(records);
         }
         records.push(record);
       }
+    }
+
+    /// Records with the given names and sequences, indexed in input order
+    pub fn records(names_and_seqs: &[(&str, &str)]) -> Vec<FastaRecord> {
+      names_and_seqs
+        .iter()
+        .enumerate()
+        .map(|(index, (seq_name, seq))| FastaRecord {
+          seq_name: o!(*seq_name),
+          seq: o!(*seq),
+          index,
+        })
+        .collect_vec()
     }
   }
 }
