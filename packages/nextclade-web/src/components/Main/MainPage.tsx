@@ -1,6 +1,7 @@
 import React from 'react'
 import { Layout } from 'src/components/Layout/Layout'
 import { Landing } from 'src/components/Main/MainInputForm'
+import { Footer } from 'src/components/Layout/Footer'
 import styled from 'styled-components'
 
 /** Scrolls the whole page width, so that the scrollbar stays on the page edge */
@@ -20,6 +21,7 @@ export function MainPage() {
     <Layout>
       <Main>
         <Landing />
+        <Footer />
       </Main>
     </Layout>
   )

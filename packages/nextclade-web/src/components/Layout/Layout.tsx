@@ -4,7 +4,6 @@ import { PreviewWarning } from 'src/components/Common/PreviewWarning'
 import styled from 'styled-components'
 
 import { NavigationBar } from './NavigationBar'
-import { Footer } from './Footer'
 import { UpdateNotification } from './UpdateNotification'
 
 const Container = styled.div`
@@ -42,10 +41,6 @@ const MainOuter = styled.main`
   margin: 0;
 `
 
-const FooterWrapper = styled.footer`
-  z-index: 1001;
-`
-
 export interface LayoutProps extends PropsWithChildren<HTMLProps<HTMLDivElement>> {
   noProviders?: boolean // HACK: Loading page is outside of providers, so need to disable some of the functionality
 }
@@ -68,10 +63,6 @@ export function Layout({ children, noProviders = false }: LayoutProps) {
         <UpdateNotification />
         <MainInner>{children}</MainInner>
       </MainOuter>
-
-      <FooterWrapper>
-        <Footer />
-      </FooterWrapper>
     </Container>
   )
 }
