@@ -3,9 +3,7 @@ import styled from 'styled-components'
 import SibAddon from 'src/assets/img/sib.addon.svg'
 
 import { TITLE_COLORS } from 'src/constants'
-
-// eslint-disable-next-line prefer-destructuring
-const PACKAGE_VERSION = process.env.PACKAGE_VERSION
+import { VersionButton } from 'src/components/Main/VersionButton'
 
 // Borrowed with modifications from Nextstrain.org
 // https://github.com/nextstrain/nextstrain.org/blob/master/static-site/src/components/splash/title.jsx
@@ -29,22 +27,6 @@ const TitleH1 = styled.h1`
   }
 `
 
-const VersionNumberBadge = styled.p`
-  display: inline;
-  font-size: 0.85rem;
-  color: #7b838a;
-
-  @media (max-width: 767.98px) {
-    left: -35px;
-    font-size: 0.8rem;
-  }
-
-  @media (max-width: 576px) {
-    left: -30px;
-    font-size: 0.75rem;
-  }
-`
-
 const LetterSpan = styled.span<{ pos: number }>`
   color: ${(props) => TITLE_COLORS[props.pos]};
 `
@@ -65,7 +47,7 @@ export function Title() {
         <span className="flex-1 d-flex h-auto flex-column mb-2 mt-2">
           <span className="mb-auto mr-auto">{<SibAddonLogo />}</span>
           <span className="mt-auto">
-            {PACKAGE_VERSION && <VersionNumberBadge color="secondary">{`v${PACKAGE_VERSION}`}</VersionNumberBadge>}
+            <VersionButton />
           </span>
         </span>
       </div>
