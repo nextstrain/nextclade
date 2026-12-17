@@ -6,7 +6,7 @@ Nextclade CLI flags: `--output-tree`/`-T` or `--output-tree-nwk`
 
 Output phylogenetic tree. This is the input [reference tree](../input-files/04-reference-tree.md), with [query sequences](../input-files/01-sequence-data.md) placed onto it during the [phylogenetic placement step](../algorithm/03-phylogenetic-placement.md).
 
-The node of each query sequence carries the sequence name in `name`. When the reference tree selects a default tip label in `meta.display_defaults.tip_label`, the node also carries the sequence name in that attribute, so that Auspice shows it in the default view. See [Default tip label](../input-files/04-reference-tree.md#default-tip-label).
+The node of each query sequence carries the sequence name in `name`, or `unnamed-<index>` for a sequence without a name (see [Sequence data](../input-files/01-sequence-data.md)). When the reference tree selects a default tip label in `meta.display_defaults.tip_label`, the node also carries this name in that attribute, so that Auspice shows it in the default view. See [Default tip label](../input-files/04-reference-tree.md#default-tip-label).
 
 The tree comes either in Auspice JSON v2 format or in Newick format.
 

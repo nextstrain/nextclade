@@ -28,6 +28,7 @@ The quality of these query sequence annotation depends strongly on the reference
 Please note the following particularities:
 
 - The "source" column (column 2) in GFF file is set to "nextclade"
+- A sequence without a name gets the ID `unnamed-<index>` in the GFF `seqid` column and `##sequence-region` line, and in the TBL `>Feature` line, because both formats need a non-empty ID (see [Sequence data](../input-files/01-sequence-data.md))
 - GFF contains additional `seq_index` attribute to allow identifying query sequences by their index in fasta file, as opposed to by name only (unreliable in presence of duplicate names)
 - GFF and TBL files contains additional attribute `is_reverse_complement` when `--retry-reverse-complement` argument is passed to Nextclade CLI, and the query sequence is a reverse-complemented of the reference sequence. Note that sequence name also contains a suffix in this case.
 - If input annotations contain bare CDS without parental genes, Nextclade generates virtual genes as their parents. Likewise, for genes without CDS, Nextclade generates virtual CDS. These virtual genes and CDSes which were not present in the input reference annotation are included in the query annotation.
