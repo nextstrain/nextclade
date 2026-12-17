@@ -2,6 +2,7 @@ use crate::coord::position::PositionLike;
 use crate::gene::cds_segment::CdsSegment;
 use crate::gene::gene::Gene;
 use crate::gene::gene_map::GeneMap;
+use crate::io::fasta::seq_name_or_generated;
 use crate::io::file::{OutputWriter, create_file_or_stdout};
 use crate::io::gff3_encoding::{gff_encode_attribute, gff_encode_non_attribute};
 use crate::o;
@@ -51,8 +52,9 @@ impl<W: Write> Gff3Writer<W> {
       self.has_header_written = true;
     }
 
+    let seq_id = seq_name_or_generated(seq_id, seq_index);
     writeln!(self.writer, "##sequence-region {seq_id} 1 {seq_len}")?;
-    self.write_record(&create_bio_gff_region_record(seq_index, seq_id, seq_len)?)?;
+    self.write_record(&create_bio_gff_region_record(seq_index, &seq_id, seq_len)?)?;
 
     for gene in &gene_map.genes {
       let record = gene_to_bio_gff_record(gene).wrap_err_with(|| format!("When converting gene '{}'", gene.name))?;

@@ -42,7 +42,7 @@ use crate::gene::cds_segment::{CdsSegment, Truncation};
 use crate::gene::gene::GeneStrand;
 use crate::gene::gene_map::GeneMap;
 use crate::graph::node::GraphNodeKey;
-use crate::io::fasta::parse_fasta_header;
+use crate::io::fasta::{parse_fasta_header, seq_name_or_generated};
 use crate::io::gff3_writer::GFF_ATTRIBUTES_TO_REMOVE;
 use crate::o;
 use crate::qc::qc_length_scaling::QcSequenceLengths;
@@ -532,6 +532,7 @@ pub fn nextclade_run_one(
   Ok(AnalysisOutput {
     query: stripped.qry_seq,
     translation,
+    tree_node_name: seq_name_or_generated(seq_name, index),
     analysis_result: NextcladeOutputs {
       index,
       seq_name: seq_name.to_owned(),
@@ -612,6 +613,7 @@ pub fn calculate_qry_annotation(
   is_reverse_complement: bool,
 ) -> Result<GeneMap, Report> {
   let mut gene_map = gene_map.clone();
+  let seq_id = seq_name_or_generated(seq_id, index);
 
   let mut additional_attributes = indexmap! {
     o!("seq_index") => vec![index.to_string()],
@@ -624,7 +626,7 @@ pub fn calculate_qry_annotation(
   for gene in &mut gene_map.genes {
     let gene_id = format!("Gene-{}-{}", index, gene.id);
 
-    gene.gff_seqid = Some(seq_id.to_owned());
+    gene.gff_seqid = Some(seq_id.clone());
 
     GFF_ATTRIBUTES_TO_REMOVE.iter().for_each(|attr| {
       gene.attributes.remove(*attr);
@@ -664,7 +666,7 @@ pub fn calculate_qry_annotation(
         let segment_id = format!("CDS-{}-{}", index, seg.id);
         seg.attributes.insert(o!("ID"), vec![segment_id.clone()]);
 
-        seg.gff_seqid = Some(seq_id.to_owned());
+        seg.gff_seqid = Some(seq_id.clone());
         seg.attributes.extend(additional_attributes.clone());
 
         //dbg!(&seg);

@@ -414,10 +414,24 @@ pub fn parse_fasta_header(header: &str) -> (String, String) {
   )
 }
 
+/// Return the name of a sequence, or, for a sequence without a name, a name made from its index in the input, such as
+/// `unnamed-0`
+///
+/// A FASTA header line can be empty, while GFF3, the GenBank feature table and the tree need a non-empty identifier for
+/// each sequence. The index tells the sequences without a name apart, and links each generated name to the `index` of
+/// the other outputs.
+pub fn seq_name_or_generated(seq_name: &str, index: usize) -> String {
+  if seq_name.is_empty() {
+    format!("unnamed-{index}")
+  } else {
+    seq_name.to_owned()
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use crate::assert_error;
-  use crate::io::fasta::{FastaInput, FastaReader};
+  use crate::io::fasta::{FastaInput, FastaReader, seq_name_or_generated};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
@@ -482,6 +496,15 @@ mod tests {
       reader.collect::<Result<Vec<_>, _>>(),
       "Line 3 of file 'b.fasta' is not valid UTF-8 text. Convert the input to UTF-8, for example with 'iconv -f <encoding of the input> -t UTF-8'"
     );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::named(   ("OY754687", 3), "OY754687" )]
+  #[case::unnamed( ("",         3), "unnamed-3")]
+  #[trace]
+  fn test_seq_name_or_generated(#[case] (seq_name, index): (&str, usize), #[case] expected: &str) {
+    assert_eq!(expected, seq_name_or_generated(seq_name, index));
   }
 
   mod helpers {

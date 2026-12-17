@@ -268,6 +268,8 @@ pub struct AnalysisOutput {
   #[serde(deserialize_with = "serde_deserialize_seq")]
   pub query: Vec<Nuc>,
   pub translation: Translation,
+  /// Name of the node of the sequence in the output tree, generated for a sequence without a name
+  pub tree_node_name: String,
   pub analysis_result: NextcladeOutputs,
 }
 

@@ -1,4 +1,5 @@
 use crate::analyze::find_private_nuc_mutations::BranchMutations;
+use crate::io::fasta::seq_name_or_generated;
 use crate::io::nextclade_csv_row::{
   format_failed_cdses, format_missings, format_non_acgtns, format_nuc_deletions, format_pcr_primer_changes,
 };
@@ -53,7 +54,7 @@ pub fn create_new_auspice_node(
   let other: serde_json::Value = chain!(phenotype_values_json, custom_node_attributes_json).collect();
 
   AuspiceGraphNodePayload {
-    name: result.seq_name.clone(),
+    name: seq_name_or_generated(&result.seq_name, result.index),
     branch_attrs: TreeBranchAttrs {
       mutations,
       labels: Some(TreeBranchAttrsLabels {

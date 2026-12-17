@@ -163,6 +163,7 @@ impl NextcladeOrderedWriter {
         query,
         translation,
         analysis_result,
+        ..
       }) => {
         let NextcladeOutputs {
           warnings,
