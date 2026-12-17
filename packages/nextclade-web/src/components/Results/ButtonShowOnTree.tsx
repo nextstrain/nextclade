@@ -18,7 +18,8 @@ const TREE_STATUSES_WITHOUT_TREE = new Set<TreeStatus>(['notRun', 'absent', 'fai
 
 export interface ButtonShowOnTreeProps {
   index: number
-  seqName: string
+  /** Name of the tip of the sequence in the tree, which Nextclade generates for a sequence without a name */
+  treeNodeName: string
   /** Whether the filters of the tree page select the sequence, which highlights the button */
   isSelected: boolean
   /** Called when the pointer enters or leaves the button, so that the name cell can hide its own tooltip */
@@ -30,7 +31,7 @@ export interface ButtonShowOnTreeProps {
  * the selected sequences. A click zooms to the selected sequences or keeps the zoom, as the setting says, and Alt+click
  * does the opposite. The button is highlighted while the sequence is selected, also by the filters of the tree page
  */
-export function ButtonShowOnTree({ index, seqName, isSelected, onHoverChange }: ButtonShowOnTreeProps) {
+export function ButtonShowOnTree({ index, treeNodeName, isSelected, onHoverChange }: ButtonShowOnTreeProps) {
   const { t } = useTranslationSafe()
   const { effectiveDatasetPath } = useEffectiveDataset()
   const treeStatus = useTreeStatus(effectiveDatasetPath)
@@ -51,22 +52,22 @@ export function ButtonShowOnTree({ index, seqName, isSelected, onHoverChange }: 
 
   const onClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) =>
-      treeLinks?.showSequence(seqName, showOnTreeParamsFromClick(event, shouldZoom)),
-    [seqName, shouldZoom, treeLinks],
+      treeLinks?.showSequence(treeNodeName, showOnTreeParamsFromClick(event, shouldZoom)),
+    [shouldZoom, treeLinks, treeNodeName],
   )
 
   if (TREE_STATUSES_WITHOUT_TREE.has(treeStatus)) {
     return null
   }
 
-  const label = t('Show {{name}} on the tree', { name: seqName })
+  const label = t('Show {{name}} on the tree', { name: treeNodeName })
   const actions: ShowOnTreeActions = {
     click: t('Select only this sequence'),
     shiftClick: t('Add this sequence to the selected sequences'),
     zoom: t('Zoom to the selected sequences'),
     zoomNote: t('A click zooms to the selected sequences. You can change this in Settings > Tree.'),
   }
-  const isEnabled = treeLinks?.canShowSequence(seqName) ?? false
+  const isEnabled = treeLinks?.canShowSequence(treeNodeName) ?? false
 
   let tooltip: ReactNode
   if (!treeLinks) {

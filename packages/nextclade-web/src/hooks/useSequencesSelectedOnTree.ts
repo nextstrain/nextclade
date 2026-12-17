@@ -6,7 +6,7 @@ import { useTreeStoreState } from 'src/hooks/useTreeStoreState'
 const NO_SEQUENCES: ReadonlySet<string> = new Set()
 
 /**
- * Return the names of the analyzed sequences that the filters of the tree page select, in the tree of a dataset: the
+ * Return the tip names of the analyzed sequences that the filters of the tree page select, in the tree of a dataset: the
  * sequences that "show on tree" selects, and the sequences that match the filters that the user sets on the tree page
  */
 export function useSequencesSelectedOnTree(datasetName: string): ReadonlySet<string> {

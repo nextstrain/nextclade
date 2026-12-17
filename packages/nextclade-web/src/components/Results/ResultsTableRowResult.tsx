@@ -116,17 +116,17 @@ export function ResultsTableRowResult({
       return null
     }
 
-    const { analysisResult } = result
+    const { analysisResult, treeNodeName } = result
     const { qc, warnings } = analysisResult
 
-    return { analysisResult, qc, warnings }
+    return { analysisResult, qc, warnings, treeNodeName }
   }, [result])
 
   if (!data) {
     return null
   }
 
-  const { analysisResult, qc, warnings } = data
+  const { analysisResult, qc, warnings, treeNodeName } = data
 
   const nucMuts = getNucMutations(analysisResult, refNodeName ?? REF_NODE_ROOT)
   const muted = isNil(nucMuts)
@@ -142,7 +142,11 @@ export function ResultsTableRowResult({
       </TableCell>
 
       <TableCellName basis={columnWidthsPx.seqName} shrink={0}>
-        <ColumnName index={seqIndex} seqName={seqName} isSelectedOnTree={seqNamesSelectedOnTree.has(seqName)} />
+        <ColumnName
+          index={seqIndex}
+          seqName={seqName}
+          isSelectedOnTree={seqNamesSelectedOnTree.has(treeNodeName)}
+        />
       </TableCellName>
 
       <TableCell basis={columnWidthsPx.qc} grow={0} shrink={0}>

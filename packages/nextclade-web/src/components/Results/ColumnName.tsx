@@ -80,7 +80,7 @@ export function ColumnName({ index, seqName, isSelectedOnTree = false }: ColumnN
       {result && !error && (
         <ButtonShowOnTree
           index={index}
-          seqName={seqName}
+          treeNodeName={result.treeNodeName}
           isSelected={isSelectedOnTree}
           onHoverChange={setIsButtonHovered}
         />
