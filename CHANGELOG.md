@@ -1,4 +1,4 @@
-## Unreleased
+## 3.31.0
 
 ### Nextclade CLI and Nextclade Web: input sequences
 
@@ -9,7 +9,12 @@
 
 ### Nextclade CLI and Nextclade Web: tree
 
-- **Labels for query sequences**: in datasets that show a metadata field as the default tip label, such as `strain`, the tips of query sequences had no label until you selected "Sample Name". Nextclade now writes the name of each query sequence into that field, so query sequences have labels in the default view. If no node of the reference tree has the field, Nextclade removes this default with a warning, and the tree shows sequence names. See the [documentation](https://docs.nextstrain.org/projects/nextclade/en/stable/user/input-files/04-reference-tree.html#default-tip-label)
+- **Labels for query sequences**: in datasets that show a metadata field as the default tip label, such as `strain`, the tips of query sequences had no label until you selected "Sample Name". Nextclade now writes the name of each query sequence into that field, so query sequences have labels in the default view. If no node of the reference tree has the field, Nextclade removes this default with a warning, and the tree shows sequence names. In Nextclade Web, the panels that open when you hover over or click a tip show the node name below the label only when the two differ. See the [documentation](https://docs.nextstrain.org/projects/nextclade/en/stable/user/input-files/04-reference-tree.html#default-tip-label)
+
+### Nextclade Web: main page and About page
+
+- **Footer**: the footer no longer stays at the bottom of every page, where it covered the lower part of the cards on short screens. The main page and the About page now end with a footer that scrolls with the page. It lists the supporters of Nextstrain and the NIH grant, and states that Nextclade is part of the SIB portfolio of open databases and software tools
+- **Version details**: click the version number under the "Nextclade" title to see the version, commit, build, and branch of the app, with a link to the release notes. Before, the footer showed these details
 
 ## 3.30.0
 
